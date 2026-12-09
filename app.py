@@ -444,12 +444,15 @@ def _form_page(ctx):
       <h2 style="margin:0 0 2px;">{heading}</h2>
       <div class="subtitle" style="margin-bottom:0;">{partner_name} &middot; {order_name}</div>
     </div>
-    <button type="button" onclick="openHistoryOverlay()"
-            style="font-size:13px;padding:7px 14px;border:1px solid #c8a840;border-radius:6px;
-                   background:#fffbf0;color:#7a5c00;cursor:pointer;white-space:nowrap;flex-shrink:0;margin-top:4px;">
-      &#128203; Načíst šablonu
-    </button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;flex-shrink:0;margin-top:4px;">
+      <button type="button" id="nabidka-save-btn" onclick="saveNabidka()"{only_order}
+              style="font-size:13px;padding:7px 14px;border:1px solid #c8a840;border-radius:6px;background:#fffbf0;color:#7a5c00;cursor:pointer;white-space:nowrap;">&#128190; Uložit jako nabídku</button>
+      <button type="button" onclick="openHistoryOverlay()"
+              style="font-size:13px;padding:7px 14px;border:1px solid #c8a840;border-radius:6px;background:#fffbf0;color:#7a5c00;cursor:pointer;white-space:nowrap;">&#128203; {'Načíst šablonu' if dodatek else 'Načíst nabídku'}</button>
+    </div>
   </div>
+  <div id="nabidka-banner" class="hidden"
+       style="margin:12px 0 4px;padding:10px 14px;border:1px solid #c8e6c9;border-radius:6px;font-size:13px;line-height:1.45;"></div>
   {'<div style="background:#c00;color:#fff;font-size:12px;font-weight:bold;text-align:center;padding:4px 8px;border-radius:4px;margin-bottom:12px;">TEST REŽIM — podpis jde Tomáši Najmanovi</div>' if test else ''}
 
   <form method="post" action="{form_action}" id="mainForm">
@@ -928,6 +931,7 @@ function addCustomItem() {{
 }}
 
 function calc() {{
+  window._lastTotal = 0;
   const hasRoof    = document.getElementById('chk_roof').checked;
   const hasCeil    = document.getElementById('chk_ceiling').checked;
   const hasSikminy = document.getElementById('chk_sikminy').checked;
@@ -1039,6 +1043,7 @@ function calc() {{
   if (customTotal > 0) document.getElementById('pv-custom').textContent = fmt(customTotal);
 
   const grandTotal = eTotal + DOPRAVA + pochoziPrice + customTotal;
+  window._lastTotal = Math.round(grandTotal);
   const dTotal = lTotal > 0 ? Math.max(0, (1 - eTotal / lTotal)) * 100 : 0;
   document.getElementById('pv-disc').textContent = dTotal.toFixed(1) + ' %';
   document.getElementById('pv-disc-row').classList.toggle('hidden', dTotal < 0.5);
@@ -1183,6 +1188,9 @@ document.getElementById('mainForm').addEventListener('submit', function(e) {{
     dobEl.focus();
     return;
   }}
+  serializeForm();
+}});
+function serializeForm() {{
   oknaSerialize();
   const items = [];
   document.querySelectorAll('#custom-items-list .custom-item-row').forEach(function(row) {{
@@ -1203,7 +1211,7 @@ document.getElementById('mainForm').addEventListener('submit', function(e) {{
   document.getElementById('inp_termin_days_val').value = _td ? _td.value : '';
   const _tc = document.querySelector('input[name="termin_cond"]:checked');
   document.getElementById('inp_termin_cond_val').value = _tc ? _tc.value : '';
-}});
+}}
 
 function prefillForm(d, templateMode) {{
   if (!d) return;
@@ -1264,7 +1272,11 @@ function prefillForm(d, templateMode) {{
       setVal('korespondencni_adresa', d.korespondencni_adresa);
     }}
   }}
-  if (!templateMode) {{
+  if (templateMode === 'nabidka') {{
+    document.getElementById('grant_enabled').checked = d.grant_enabled !== false;
+    document.getElementById('grant-choice').classList.add('hidden');
+    updateGrantStatus();
+  }} else if (!templateMode) {{
     // a template keeps the with/without-grant choice made when the form opened
     if (d.grant_enabled === false) document.getElementById('grant_enabled').checked = false;
     const grkEl = document.getElementById('remaining_grant_k');
@@ -1316,6 +1328,7 @@ function openHistoryOverlay() {{
   const inp = document.getElementById('history-search-input');
   inp.value = '';
   historySearch();
+  if (!IS_DODATEK) nabidkySearch();
   setTimeout(function() {{ inp.focus(); }}, 60);
 }}
 function closeHistoryOverlay() {{
@@ -1365,19 +1378,141 @@ function historyLoad(logId) {{
     }})
     .then(function(form) {{
       closeHistoryOverlay();
-      ['chk_roof','chk_ceiling','chk_sikminy','chk_windows'].forEach(function(id) {{
-        const el = document.getElementById(id); if (el) el.checked = false;
-      }});
-      onTypesChange();
-      document.getElementById('custom-items-list').innerHTML = '';
-      ['extra_5000a','extra_5000b','extra_5000c'].forEach(function(n) {{
-        const el = document.querySelector('input[name="' + n + '"]'); if (el) el.checked = false;
-      }});
+      resetFormForLoad();
       prefillForm(form, true);
     }})
     .catch(function() {{
       alert('Nepodařilo se načíst šablonu.');
     }});
+}}
+function resetFormForLoad() {{
+  ['chk_roof','chk_ceiling','chk_sikminy','chk_windows'].forEach(function(id) {{
+    const el = document.getElementById(id); if (el) el.checked = false;
+  }});
+  onTypesChange();
+  document.getElementById('custom-items-list').innerHTML = '';
+  ['extra_5000a','extra_5000b','extra_5000c'].forEach(function(n) {{
+    const el = document.querySelector('input[name="' + n + '"]'); if (el) el.checked = false;
+  }});
+  Array.from(_manualFields).forEach(function(id) {{
+    _manualFields.delete(id);
+    const el = document.getElementById(id); if (el) el.readOnly = true;
+    const btn = document.getElementById('edit-btn-' + id);
+    if (btn) {{ btn.classList.remove('active'); btn.textContent = '\u270e Upravit'; }}
+  }});
+}}
+
+// ── Nabídky: named variants saved on the opportunity, without creating an order ──
+const _orderId = document.querySelector('#mainForm input[name=order_id]').value;
+const _NAB_BTN = 'font-size:12px;padding:4px 10px;border:1px solid #ccc;border-radius:4px;background:#fff;cursor:pointer;';
+function _nabUrl(path) {{ return '/order-form/nabidky' + path; }}
+function _nabQs() {{ return 'order_id=' + encodeURIComponent(_orderId) + '&key=' + encodeURIComponent(_historyKey); }}
+function _czDate(iso) {{ return (iso || '').split('-').reverse().join('.'); }}
+function _nabJson(r) {{
+  return r.json().catch(function() {{ return {{}}; }}).then(function(j) {{
+    if (!r.ok) throw new Error(j.error || j.detail || ('HTTP ' + r.status));
+    return j;
+  }});
+}}
+function showNabidkaBanner(html, warn) {{
+  const b = document.getElementById('nabidka-banner');
+  b.innerHTML = html;
+  b.style.background = warn ? '#fff4e5' : '#eef7ee';
+  b.style.borderColor = warn ? '#f0c080' : '#c8e6c9';
+  b.classList.remove('hidden');
+}}
+function saveNabidka() {{
+  const anyType = ['chk_roof','chk_ceiling','chk_sikminy','chk_windows'].some(function(id) {{
+    return document.getElementById(id).checked;
+  }});
+  if (!anyType) {{ alert('Nejdřív vyplňte alespoň jeden typ práce.'); return; }}
+  const name = prompt('Název nabídky (např. „Varianta A – strop a okna“):', '');
+  if (name === null) return;
+  if (!name.trim()) {{ alert('Zadejte název nabídky.'); return; }}
+  calc();
+  serializeForm();
+  const fd = new FormData(document.getElementById('mainForm'));
+  fd.set('nabidka_name', name.trim());
+  fd.set('js_total', String(window._lastTotal || ''));
+  const btn = document.getElementById('nabidka-save-btn');
+  btn.disabled = true;
+  fetch(_nabUrl('/save'), {{method: 'POST', body: fd}})
+    .then(_nabJson)
+    .then(function(j) {{
+      showNabidkaBanner('Nabídka <b>„' + _escH(j.name) + '“</b> uložena (celkem ' + fmt(j.total) + '). ' +
+        'Najdete ji pod tlačítkem Načíst nabídku a v příležitosti na záložce Nabídky. Objednávka se nezměnila.', false);
+    }})
+    .catch(function(e) {{ alert('Nabídku se nepodařilo uložit: ' + e.message); }})
+    .finally(function() {{ btn.disabled = false; }});
+}}
+function nabidkySearch() {{
+  const el = document.getElementById('nabidky-results');
+  el.innerHTML = '<p style="color:#aaa;font-size:13px;padding:6px 0;margin:0;">Načítám…</p>';
+  fetch(_nabUrl('?' + _nabQs()))
+    .then(_nabJson)
+    .then(function(data) {{
+      if (!data.length) {{
+        el.innerHTML = '<p style="color:#aaa;font-size:13px;padding:6px 0;margin:0;">Zatím žádné uložené nabídky.</p>';
+        return;
+      }}
+      el.innerHTML = data.map(function(r) {{
+        const n = _escH(r.name);
+        return '<div style="padding:8px 10px;border:1px solid #eee;border-radius:6px;margin-bottom:6px;">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">' +
+            '<strong style="font-size:14px;">' + n + '</strong>' +
+            '<span style="font-size:12px;color:#888;white-space:nowrap;">' + _escH(_czDate(r.created)) + '</span></div>' +
+          '<div style="font-size:12px;color:#555;margin-top:2px;">' + (r.s_dotaci ? 'S dotací' : 'Bez dotace') +
+            (r.polozky ? ' &middot; ' + _escH(r.polozky) : '') + '</div>' +
+          '<div style="font-size:12px;color:#333;margin-top:2px;">Celkem ' + fmt(r.total) +
+            (r.s_dotaci ? ' &middot; dotace ' + fmt(r.dotace) + ' &middot; konečná cena ' + fmt(r.konecna) : '') + '</div>' +
+          '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<button type="button" onclick="nabidkaLoad(' + Number(r.id) + ')" style="' + _NAB_BTN +
+              'background:#c8a840;border-color:#c8a840;color:#fff;font-weight:bold;">Načíst</button>' +
+            '<button type="button" data-name="' + n + '" onclick="nabidkaRename(' + Number(r.id) + ', this)" style="' + _NAB_BTN + '">Přejmenovat</button>' +
+            '<button type="button" data-name="' + n + '" onclick="nabidkaDelete(' + Number(r.id) + ', this)" style="' + _NAB_BTN + 'color:#b33;">Smazat</button>' +
+          '</div></div>';
+      }}).join('');
+    }})
+    .catch(function() {{
+      el.innerHTML = '<p style="color:#c55;font-size:13px;padding:6px 0;margin:0;">Chyba při načítání nabídek.</p>';
+    }});
+}}
+function nabidkaLoad(id) {{
+  fetch(_nabUrl('/' + id + '?' + _nabQs()))
+    .then(_nabJson)
+    .then(function(form) {{
+      closeHistoryOverlay();
+      resetFormForLoad();
+      prefillForm(form, 'nabidka');
+      const info = form._nabidka || {{}};
+      const saved = Number(form.js_total || 0), now = window._lastTotal || 0;
+      const warn = saved > 0 && Math.abs(saved - now) > 1;
+      let html = 'Načtena nabídka <b>„' + _escH(info.name) + '“</b>' + (info.created ? ' z ' + _escH(_czDate(info.created)) : '') +
+        '. Zkontrolujte údaje klienta a vytvořte objednávku.';
+      if (warn) html += '<br><b>Pozor:</b> cena se od uložení nabídky změnila (při uložení ' + fmt(saved) + ', nyní ' + fmt(now) +
+        '), pravděpodobně kvůli změně ceníku. Klientovi byla sdělena původní cena.';
+      showNabidkaBanner(html, warn);
+      window.scrollTo(0, 0);
+    }})
+    .catch(function(e) {{ alert('Nabídku se nepodařilo načíst: ' + e.message); }});
+}}
+function _nabPost(id, action, extra) {{
+  const fd = new FormData();
+  fd.set('order_id', _orderId);
+  fd.set('key', _historyKey);
+  Object.keys(extra || {{}}).forEach(function(k) {{ fd.set(k, extra[k]); }});
+  return fetch(_nabUrl('/' + id + '/' + action), {{method: 'POST', body: fd}}).then(_nabJson);
+}}
+function nabidkaRename(id, btn) {{
+  const name = prompt('Nový název nabídky:', btn.getAttribute('data-name') || '');
+  if (name === null || !name.trim()) return;
+  _nabPost(id, 'rename', {{name: name.trim()}}).then(nabidkySearch)
+    .catch(function(e) {{ alert('Nabídku se nepodařilo přejmenovat: ' + e.message); }});
+}}
+function nabidkaDelete(id, btn) {{
+  if (!confirm('Smazat nabídku „' + (btn.getAttribute('data-name') || '') + '“?')) return;
+  _nabPost(id, 'delete').then(nabidkySearch)
+    .catch(function(e) {{ alert('Nabídku se nepodařilo smazat: ' + e.message); }});
 }}
 document.addEventListener('DOMContentLoaded', function() {{
   document.getElementById('history-overlay').addEventListener('click', function(e) {{
@@ -1390,10 +1525,15 @@ document.addEventListener('DOMContentLoaded', function() {{
   <div style="background:#fff;border-radius:10px;padding:24px;width:min(96vw,560px);max-height:80vh;
               display:flex;flex-direction:column;box-shadow:0 4px 24px rgba(0,0,0,.25);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <strong style="font-size:16px;">Na&#269;&#237;st &#353;ablonu ze star&#353;&#237; zak&#225;zky</strong>
+      <strong style="font-size:16px;">{'Na&#269;&#237;st &#353;ablonu ze star&#353;&#237; zak&#225;zky' if dodatek else 'Načíst nabídku nebo šablonu'}</strong>
       <button type="button" onclick="closeHistoryOverlay()"
               style="font-size:22px;line-height:1;border:none;background:none;cursor:pointer;color:#888;padding:0 4px;">&times;</button>
     </div>
+    <div{only_order} style="overflow-y:auto;max-height:36vh;margin-bottom:8px;">
+      <div style="font-weight:bold;font-size:14px;margin-bottom:6px;">Uložené nabídky tohoto klienta</div>
+      <div id="nabidky-results"></div>
+    </div>
+    <div{only_order} style="font-weight:bold;font-size:14px;margin:6px 0;">Šablona ze starší zakázky</div>
     <input type="text" id="history-search-input"
            placeholder="Hledat&#8230; zak&#225;zka, klient, p&#345;&#237;le&#382;itost, obchodn&#237;k"
            oninput="historySearchDebounced()" autocomplete="off"
@@ -2349,6 +2489,194 @@ def history_load(log_id: str, key: str = Query(...)):
     except FileNotFoundError:
         pass
     raise HTTPException(status_code=404, detail='Entry not found')
+
+
+# ── Nabídky: named variants of the order form, saved on the opportunity (setup_nabidky.py) ────────
+# Saving never touches the order. A variant keeps what prices the job (types, materials, areas, windows,
+# extras, grant on/off, popis díla, termíny); the client's personal data always come from the order.
+_NABIDKA = 'x_cz_nabidka'
+_NABIDKA_LIST_FIELDS = ['x_name', 'x_s_dotaci', 'x_polozky', 'x_cena_s_dph', 'x_dotace', 'x_konecna_cena',
+                        'x_obchodnik_id', 'x_order_id', 'create_date']
+_NABIDKA_SKIP = ('client_name', 'client_street', 'client_zip', 'client_city', 'client_email', 'client_phone',
+                 'client_dob', 'smlouva_datum', 'kor_same', 'korespondencni_adresa', 'grant_enabled_val',
+                 'remaining_grant_k_val')
+
+
+def _nabidka_summary(f):
+    import json as _json
+    def num(v):
+        try:
+            x = float(v or 0)
+        except (TypeError, ValueError):
+            return ''
+        return f'{x:g}'.replace('.', ',')
+    mats = {'thermofloc': 'Thermofloc', 'supafil': 'Supafil', 'strikana': 'stříkaná'}
+    parts = []
+    for kind, label in (('roof', 'Střecha'), ('ceiling', 'Strop'), ('sikminy', 'Šikminy')):
+        if f.get(f'has_{kind}'):
+            parts.append(' '.join(p for p in (label, mats.get(f.get(f'material_{kind}') or '', ''),
+                                              f"{num(f.get(f'qty_m2_{kind}'))} m²") if p))
+    if f.get('has_windows'):
+        try:
+            ks = sum(int(i.get('ks') or 1) for i in _json.loads(f.get('okna_items') or '[]'))
+        except Exception:
+            ks = 0
+        parts.append(f'Okna/dveře {ks} ks' if ks else 'Okna/dveře')
+    for code, label in (('qty_5100', 'Pochozí plocha'), ('qty_5101', 'Lávka')):
+        if f.get('has_ceiling') and float(f.get(code) or 0) > 0:
+            parts.append(f'{label} {num(f.get(code))}')
+    try:
+        n_custom = len(_json.loads(f.get('custom_items') or '[]'))
+    except Exception:
+        n_custom = 0
+    if n_custom:
+        parts.append(f'Vlastní položky {n_custom}')
+    return ' · '.join(parts)[:250]
+
+
+def _nabidka_order(call, order_id):
+    order = call('sale.order', 'read', [[order_id]], {'fields': ['opportunity_id', 'partner_id', 'user_id', 'currency_id']})
+    if not order:
+        raise HTTPException(status_code=404, detail=f'Objednávka {order_id} nenalezena')
+    return order[0]
+
+
+def _nabidka_check(call, nabidka_id, order_id):
+    """The variant must belong to the opportunity of the order the form is open for."""
+    order = _nabidka_order(call, order_id)
+    rec = call(_NABIDKA, 'read', [[nabidka_id]], {'fields': ['x_lead_id']})
+    if not rec or not order['opportunity_id'] or (rec[0]['x_lead_id'] or [None])[0] != order['opportunity_id'][0]:
+        raise HTTPException(status_code=404, detail='Nabídka nenalezena')
+    return rec[0]
+
+
+def _nabidka_save(raw):
+    import json as _json
+    name = (raw.get('nabidka_name') or '').strip()[:120]
+    if not name:
+        raise HTTPException(status_code=400, detail='Zadejte název nabídky.')
+    f = {k: raw.get(k, '') for k in _FORM_STRS}
+    f.update({k: raw.get(k) or None for k in _FORM_NONES})
+    f.update({k: float(raw.get(k) or 0) for k in _FORM_FLOATS})
+    f.update(custom_items=raw.get('custom_items') or '[]', okna_items=raw.get('okna_items') or '[]')
+    if not any(f.get(k) for k in ('has_roof', 'has_ceiling', 'has_sikminy', 'has_windows')):
+        raise HTTPException(status_code=400, detail='Zadejte alespoň jeden typ práce.')
+    grant_on = f.get('grant_enabled_val') not in ('', '0', 'false', 'False')
+    if not grant_on:
+        f['grant_amount'] = 0
+    call = _odoo_call()
+    order = _nabidka_order(call, int(raw.get('order_id')))
+    if not order['opportunity_id']:
+        raise HTTPException(status_code=400, detail='Objednávka nemá příležitost, nabídku nelze uložit.')
+    c = _compute_order(call, f)
+    if not c['lines']:
+        raise HTTPException(status_code=400, detail='Formulář zatím nemá žádnou položku s cenou.')
+    total = c['zaloha'] + c['doplatek']
+
+    snap = {k: f[k] for k in _FORM_STRS + _FORM_NONES if k not in _NABIDKA_SKIP and f.get(k) not in (None, '')}
+    snap.update({k: bool(f.get(k)) for k in ('has_roof', 'has_ceiling', 'has_sikminy', 'has_windows',
+                                              'extra_5000a', 'extra_5000b', 'extra_5000c')})
+    for k in ('termin_dokonceni', 'popis_dila', 'stavebni_pripravenost'):
+        snap[k] = raw.get(k) or ''
+        snap[f'{k}_manual'] = bool(raw.get(f'{k}_manual'))
+    snap.update(custom_items=f['custom_items'], okna_items=f['okna_items'], grant_enabled=grant_on,
+                termin_days=raw.get('termin_days_val') or '', termin_cond=raw.get('termin_cond_val') or '',
+                js_total=raw.get('js_total') or '')
+    new_id = call(_NABIDKA, 'create', [{
+        'x_name': name, 'x_lead_id': order['opportunity_id'][0], 'x_order_id': order['id'],
+        'x_partner_id': order['partner_id'] and order['partner_id'][0],
+        'x_obchodnik_id': order['user_id'] and order['user_id'][0],
+        'x_s_dotaci': 's_dotaci' if grant_on else 'bez_dotace',
+        'x_currency_id': order['currency_id'] and order['currency_id'][0],
+        'x_cena_s_dph': total, 'x_dotace': round(c['grant_amount']), 'x_konecna_cena': max(0, c['client_pays']),
+        'x_polozky': _nabidka_summary(f), 'x_form_json': _json.dumps(snap, ensure_ascii=False),
+    }])
+    return {'id': new_id, 'name': name, 'total': total}
+
+
+@app.post('/order-form/nabidky/save')
+async def nabidka_save(request: Request):
+    from fastapi.responses import JSONResponse
+    raw = await request.form()
+    if raw.get('key') != SERVICE_KEY:
+        raise HTTPException(status_code=403, detail='Forbidden')
+    try:
+        return JSONResponse(await run_in_threadpool(_nabidka_save, raw))
+    except HTTPException as e:
+        return JSONResponse({'error': e.detail}, status_code=e.status_code)
+    except Exception:
+        logging.error('nabidka_save error:\n' + __import__('traceback').format_exc())
+        return JSONResponse({'error': 'Nabídku se nepodařilo uložit.'}, status_code=500)
+
+
+def _nabidka_list(order_id):
+    call = _odoo_call()
+    order = _nabidka_order(call, order_id)
+    if not order['opportunity_id']:
+        return []
+    rows = call(_NABIDKA, 'search_read', [[('x_lead_id', '=', order['opportunity_id'][0])]],
+                {'fields': _NABIDKA_LIST_FIELDS, 'order': 'id desc', 'limit': 50})
+    return [{
+        'id': r['id'], 'name': r['x_name'], 's_dotaci': r['x_s_dotaci'] == 's_dotaci', 'polozky': r['x_polozky'] or '',
+        'total': r['x_cena_s_dph'], 'dotace': r['x_dotace'], 'konecna': r['x_konecna_cena'],
+        'obchodnik': r['x_obchodnik_id'][1] if r['x_obchodnik_id'] else '',
+        'order_name': r['x_order_id'][1] if r['x_order_id'] else '', 'created': (r['create_date'] or '')[:10],
+    } for r in rows]
+
+
+@app.get('/order-form/nabidky')
+async def nabidka_list(order_id: int = Query(...), key: str = Query(...)):
+    from fastapi.responses import JSONResponse
+    if key != SERVICE_KEY:
+        raise HTTPException(status_code=403, detail='Forbidden')
+    return JSONResponse(await run_in_threadpool(_nabidka_list, order_id))
+
+
+def _nabidka_load(nabidka_id, order_id):
+    import json as _json
+    call = _odoo_call()
+    _nabidka_check(call, nabidka_id, order_id)
+    rec = call(_NABIDKA, 'read', [[nabidka_id]], {'fields': ['x_name', 'x_form_json', 'x_cena_s_dph', 'create_date']})[0]
+    form = _json.loads(rec['x_form_json'] or '{}')
+    form['_nabidka'] = {'name': rec['x_name'], 'total': rec['x_cena_s_dph'], 'created': (rec['create_date'] or '')[:10]}
+    return form
+
+
+@app.get('/order-form/nabidky/{nabidka_id}')
+async def nabidka_load(nabidka_id: int, order_id: int = Query(...), key: str = Query(...)):
+    from fastapi.responses import JSONResponse
+    if key != SERVICE_KEY:
+        raise HTTPException(status_code=403, detail='Forbidden')
+    return JSONResponse(await run_in_threadpool(_nabidka_load, nabidka_id, order_id))
+
+
+def _nabidka_edit(nabidka_id, order_id, name=None):
+    call = _odoo_call()
+    _nabidka_check(call, nabidka_id, order_id)
+    if name is None:
+        call(_NABIDKA, 'unlink', [[nabidka_id]])
+    else:
+        call(_NABIDKA, 'write', [[nabidka_id], {'x_name': name}])
+    return {'ok': True}
+
+
+@app.post('/order-form/nabidky/{nabidka_id}/rename')
+async def nabidka_rename(nabidka_id: int, order_id: int = Form(...), key: str = Form(...), name: str = Form('')):
+    from fastapi.responses import JSONResponse
+    if key != SERVICE_KEY:
+        raise HTTPException(status_code=403, detail='Forbidden')
+    name = name.strip()[:120]
+    if not name:
+        return JSONResponse({'error': 'Zadejte název nabídky.'}, status_code=400)
+    return JSONResponse(await run_in_threadpool(_nabidka_edit, nabidka_id, order_id, name))
+
+
+@app.post('/order-form/nabidky/{nabidka_id}/delete')
+async def nabidka_delete(nabidka_id: int, order_id: int = Form(...), key: str = Form(...)):
+    from fastapi.responses import JSONResponse
+    if key != SERVICE_KEY:
+        raise HTTPException(status_code=403, detail='Forbidden')
+    return JSONResponse(await run_in_threadpool(_nabidka_edit, nabidka_id, order_id))
 
 
 # ── Dodatek ke smlouvě o dílo ────────────────────────────────────────────────

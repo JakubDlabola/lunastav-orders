@@ -1,5 +1,14 @@
 # Changelog
 
+## [2026-12-09] — Nabídky: uložení variant formuláře bez vytvoření objednávky
+- Objednávkový formulář: tlačítko „Uložit jako nabídku" uloží vyplněný formulář pod zvoleným názvem (např. „Varianta A – strop a okna"); objednávka se nemění, nevzniká PDF ani nové číslo
+- Ukládá se to, co určuje cenu: typy prací, materiály, plochy, okna a dveře, příslušenství, vlastní položky, volba s dotací / bez dotace, popis díla, stavební připravenost a termíny; osobní údaje klienta se neukládají a při načtení zůstávají z objednávky
+- Pro uložení stačí alespoň jedna položka s cenou; datum narození, e-mail ani termíny nejsou potřeba (kontrolují se až při vytvoření objednávky)
+- Tlačítko „Načíst nabídku" (dříve „Načíst šablonu") ukáže nahoře uložené nabídky tohoto klienta (název, datum, s/bez dotace, položky, celkem, dotace, konečná cena) s tlačítky Načíst / Přejmenovat / Smazat, pod nimi zůstávají šablony ze starších zakázek
+- Po načtení nabídky formulář přepočítá cenu podle aktuálního ceníku; pokud se liší od ceny při uložení, zobrazí upozornění s oběma částkami
+- Nabídky se ukládají v Odoo k příležitosti (nový model `x_cz_nabidka`, `setup_nabidky.py`); v příležitosti je záložka „Nabídky" (jen když nějaké existují), kde lze nabídky přejmenovat a mazat
+- Formulář dodatku se nemění
+
 ## [2026-11-05] — Datum narození a e-mail jsou povinné
 - Objednávkový formulář i formulář dodatku: bez platného data narození (DD.MM.RRRR) a e-mailu nejde odeslat; oba jsou v seznamu „Před odesláním doplňte", tlačítko je neaktivní a prázdnou hodnotu odmítne i server
 
