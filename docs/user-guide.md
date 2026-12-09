@@ -53,6 +53,14 @@ Klikněte na **Odeslat smlouvu k podpisu**. Systém provede:
 2. Vygenerování a připojení PDF smlouvy
 3. Odeslání žádosti o podpis — klient obdrží e-mail s odkazem pro podpis jako první, poté spolupodepisuje zhotovitel
 
+### 9. Nabídky (varianty pro klienta)
+Když klient zvažuje více variant (např. jen strop / strop a okna / s dotací a bez dotace), nemusíte je vyplňovat znovu:
+- **Uložit jako nabídku** (vpravo nahoře) — vyplňte variantu a uložte ji pod názvem. Objednávka se nemění. Stačí alespoň jedna položka s cenou; údaje klienta nejsou potřeba.
+- **Načíst nabídku** — nahoře jsou uložené nabídky tohoto klienta s cenou; tlačítkem **Načíst** variantu vrátíte do formuláře, **Přejmenovat** a **Smazat** ji upraví. Pod nimi lze jako dosud načíst šablonu ze starší zakázky.
+- Po načtení zkontrolujte údaje klienta a klikněte na **Vytvořit objednávku** jako obvykle.
+- Cena se po načtení spočítá podle aktuálního ceníku. Pokud se od uložení změnila, formulář na to upozorní a ukáže obě částky.
+- Nabídky najdete i v Odoo v příležitosti na záložce **Nabídky**.
+
 ## Průběh podpisu
 - Klient obdrží e-mail → klikne na odkaz → podepíše v prohlížeči (bez nutnosti registrace)
 - Po podpisu klientem obdrží zástupce firmy upozornění a spolupodepíše
