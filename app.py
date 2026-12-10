@@ -1426,6 +1426,15 @@ function saveNabidka() {{
     return document.getElementById(id).checked;
   }});
   if (!anyType) {{ alert('Nejdřív vyplňte alespoň jeden typ práce.'); return; }}
+  const need = [];
+  [['roof', 'chk_roof', 'materiál střechy', 'plochu střechy'], ['ceiling', 'chk_ceiling', 'materiál stropu', 'plochu stropu'],
+   ['sikminy', 'chk_sikminy', 'materiál šikmin', 'plochu šikmin']].forEach(function(k) {{
+    if (!document.getElementById(k[1]).checked) return;
+    if (!document.querySelector('input[name=material_' + k[0] + ']:checked')) need.push(k[2]);
+    if (!(parseFloat(document.getElementById('qty_m2_' + k[0]).value) > 0)) need.push(k[3]);
+  }});
+  if (document.getElementById('chk_windows').checked && !oknaItems.length) need.push('alespoň jednu položku oken / dveří');
+  if (need.length) {{ alert('Před uložením nabídky doplňte: ' + need.join(', ') + '.'); return; }}
   const name = prompt('Název nabídky (např. „Varianta A – strop a okna“):', '');
   if (name === null) return;
   if (!name.trim()) {{ alert('Zadejte název nabídky.'); return; }}
@@ -2561,6 +2570,21 @@ def _nabidka_save(raw):
     f.update(custom_items=raw.get('custom_items') or '[]', okna_items=raw.get('okna_items') or '[]')
     if not any(f.get(k) for k in ('has_roof', 'has_ceiling', 'has_sikminy', 'has_windows')):
         raise HTTPException(status_code=400, detail='Zadejte alespoň jeden typ práce.')
+    missing = []
+    for kind, label in (('roof', 'střechy'), ('ceiling', 'stropu'), ('sikminy', 'šikmin')):
+        if f.get(f'has_{kind}'):
+            if not f.get(f'material_{kind}'):
+                missing.append(f'materiál {label}')
+            try:
+                area_ok = float(f.get(f'qty_m2_{kind}') or 0) > 0
+            except ValueError:
+                area_ok = False
+            if not area_ok:
+                missing.append(f'plochu {label}')
+    if f.get('has_windows') and f.get('okna_items') in ('', '[]'):
+        missing.append('alespoň jednu položku oken / dveří')
+    if missing:
+        raise HTTPException(status_code=400, detail='Doplňte ' + ', '.join(missing) + '.')
     grant_on = f.get('grant_enabled_val') not in ('', '0', 'false', 'False')
     if not grant_on:
         f['grant_amount'] = 0
@@ -2572,6 +2596,14 @@ def _nabidka_save(raw):
     if not c['lines']:
         raise HTTPException(status_code=400, detail='Formulář zatím nemá žádnou položku s cenou.')
     total = c['zaloha'] + c['doplatek']
+    try:
+        js_total = float(raw.get('js_total') or 0)
+    except ValueError:
+        js_total = 0
+    if js_total and abs(js_total - total) > 2:  # Odoo rounding differs by at most 1 Kč
+        logging.error(f'nabidka_save: form total {js_total} != computed {total} (order {raw.get("order_id")})')
+        raise HTTPException(status_code=400, detail=f'Cena se neshoduje s formulářem (formulář {round(js_total)} Kč, výpočet {total} Kč). '
+                                                    'Zkontrolujte vyplnění, nabídka nebyla uložena.')
 
     snap = {k: f[k] for k in _FORM_STRS + _FORM_NONES if k not in _NABIDKA_SKIP and f.get(k) not in (None, '')}
     snap.update({k: bool(f.get(k)) for k in ('has_roof', 'has_ceiling', 'has_sikminy', 'has_windows',
