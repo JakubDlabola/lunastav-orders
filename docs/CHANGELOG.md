@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026-12-10] — Nabídky: bez materiálu nejde uložit
+- Oprava: nabídka se dala uložit se zaškrtnutou střechou / stropem / šikminami bez vybraného materiálu; náhled ve formuláři ukazoval správnou cenu, ale v Odoo se uložila jen doprava (např. „Celkem 184 Kč")
+- Před uložením se nově kontroluje materiál a plocha každého zaškrtnutého typu a u oken alespoň jedna položka (ve formuláři i na serveru)
+- Pojistka: pokud se cena spočítaná serverem liší od ceny ve formuláři o víc než 2 Kč, nabídka se neuloží a formulář ukáže obě částky
+
 ## [2026-12-09] — Nabídky: uložení variant formuláře bez vytvoření objednávky
 - Objednávkový formulář: tlačítko „Uložit jako nabídku" uloží vyplněný formulář pod zvoleným názvem (např. „Varianta A – strop a okna"); objednávka se nemění, nevzniká PDF ani nové číslo
 - Ukládá se to, co určuje cenu: typy prací, materiály, plochy, okna a dveře, příslušenství, vlastní položky, volba s dotací / bez dotace, popis díla, stavební připravenost a termíny; osobní údaje klienta se neukládají a při načtení zůstávají z objednávky
