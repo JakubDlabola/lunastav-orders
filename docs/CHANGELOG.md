@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026-12-15] — Datum uzavření zůstává na dni podpisu klientem
+- Automatizace „LUNASTAV: Smlouva podepsana" (serverová akce 1369) po podpisu firmou znovu nastavovala příležitost na Vyhráno, i když už vyhraná byla; Odoo tím přepsalo Datum uzavření na den podpisu firmy a výhra se ve filtru podle data uzavření objevila i v jiném měsíci
+- Nově se Vyhráno nastaví jen u příležitosti, která ještě vyhraná není; stav objednávky, přílohy a zpráva v chatteru beze změny
+- V Odoo už nasazeno; dříve posunutá data se tím neopravují
+
 ## [2026-12-10] — Nabídky: bez materiálu nejde uložit
 - Oprava: nabídka se dala uložit se zaškrtnutou střechou / stropem / šikminami bez vybraného materiálu; náhled ve formuláři ukazoval správnou cenu, ale v Odoo se uložila jen doprava (např. „Celkem 184 Kč")
 - Před uložením se nově kontroluje materiál a plocha každého zaškrtnutého typu a u oken alespoň jedna položka (ve formuláři i na serveru)
